@@ -19,6 +19,9 @@ Sources
   Fundamentals  economic indicators for the eight major currencies from FRED, ONS,
                 ECB, OECD, BIS, Statistics Canada, RBA, SNB and Japan's Statistics
                 Bureau (see scripts/fundamentals.py; only FRED needs a key)
+  Yields       daily government bond yield curves for the eight major currencies from
+               FRED, the Bank of England, Bundesbank, Japan's Ministry of Finance, the
+               SNB, Bank of Canada and RBA (see scripts/yields.py; only FRED needs a key)
 
 GitHub starts this every 10 minutes. Each source has its own timer (SCHEDULE
 below) so nobody's limits are hit, and docs/data/status.json records when each
@@ -87,6 +90,7 @@ SCHEDULE = {
     "forexfactory": 30,   # Forex Factory asks people not to poll it often
     "policy": 30,         # Fed odds (Kalshi) and the BoE's SONIA curve (daily)
     "fundamentals": 360,  # official economic statistics (scripts/fundamentals.py), ~55 requests
+    "yields": 180,        # government bond yield curves for the 8 currencies (scripts/yields.py), ~30 requests
 }
 US_SESSION_UTC = (13 * 60 + 30, 21 * 60 + 15)   # minutes after midnight UTC (covers summer and winter time)
 TD_BATCH = 8          # free plan: 8 calls per minute
@@ -1069,6 +1073,16 @@ def fetch_fundamentals(fred_key):
     return save("fundamentals.json", dict(updated=iso(now_utc()), **payload))
 
 
+def fetch_yields(fred_key):
+    import yields
+    print("Government bond yields")
+    payload, errors = yields.fetch_all(fred_key, load("yields.json"))
+    if not payload["currencies"]:
+        raise RuntimeError("; ".join(errors[:3]) or "no data")
+    payload["errors"] = errors
+    return save("yields.json", dict(updated=iso(now_utc()), **payload))
+
+
 # ---------------------------------------------------------------- main
 
 
@@ -1123,6 +1137,9 @@ def main():
 
     if due("fundamentals", force) or load("fundamentals.json") is None:
         run_source("fundamentals", fetch_fundamentals, fred_key)
+
+    if due("yields", force) or load("yields.json") is None:
+        run_source("yields", fetch_yields, fred_key)
 
     if due("research", force) or load("research.json") is None:
         run_source("research", fetch_research)
