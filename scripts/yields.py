@@ -48,7 +48,7 @@ BUBA_URL = "https://api.statistiken.bundesbank.de/rest/download/BBSIS/D.I.ZST.ZI
 MOF_TENORS = ["1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "20Y", "30Y", "40Y"]
 MOF_RECENT = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/jgbcme.csv"
 MOF_ALL = "https://www.mof.go.jp/english/policy/jgbs/reference/interest_rate/historical/jgbcme_all.csv"
-SNB_TENORS = {"1Y": "1J", "2Y": "2J", "3Y": "3J", "5Y": "5J", "7Y": "7J", "10Y": "10J", "20Y": "20J", "30Y": "30J"}
+SNB_TENORS = {"1Y": "1J", "2Y": "2J", "3Y": "3J", "5Y": "5J", "7Y": "7J", "10Y": "10J0", "15Y": "15J", "20Y": "20J", "30Y": "30J"}
 SNB_CURVE_END = "2025-07-31"   # last day of the SNB's discontinued daily curve
 BOC_TENORS = {"2Y": "BD.CDN.2YR.DQ.YLD", "3Y": "BD.CDN.3YR.DQ.YLD", "5Y": "BD.CDN.5YR.DQ.YLD",
               "7Y": "BD.CDN.7YR.DQ.YLD", "10Y": "BD.CDN.10YR.DQ.YLD", "Long": "BD.CDN.LONG.DQ.YLD"}

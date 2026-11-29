@@ -166,7 +166,10 @@ details.tbl table{margin-top:6px;max-width:360px}
 .yc-tbl td.act{width:1%}
 .yc-regime{margin:10px 0 6px;color:var(--muted)}
 #ycNote .note{margin-bottom:10px}
-@media (max-width:640px){.yc-tbl th:nth-child(n+5):nth-child(-n+6),.yc-tbl tr.row > td:nth-child(n+5):nth-child(-n+6){display:none}}
+.yc-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,560px),1fr));gap:14px;align-items:start}
+.yc-grid .panel{overflow-x:auto}
+.yc-grid td.lt{font-weight:500}
+@media (max-width:640px){.yc-tbl th:nth-child(5),.yc-tbl td:nth-child(5),.yc-tbl th:nth-child(6),.yc-tbl td:nth-child(6){display:none}}
 /* fundamentals */
 .subtabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
 .subtabs button{font:500 12.5px "IBM Plex Mono",monospace;padding:4px 12px}
@@ -1973,7 +1976,7 @@ function drawYields() {
 function drawYieldsAll(C, body) {
   $("ycTitle").textContent = "Government bond yields · all eight currencies";
   $("ycNote").prepend(el("p", "note", "Daily yields from each country's central bank or finance ministry (New Zealand: monthly). Pick a currency above for its full curve. bp = basis points, hundredths of a percentage point."));
-  const grid = el("div", "fund-grid"); body.append(grid);
+  const grid = el("div", "yc-grid"); body.append(grid);
   // shape table
   const sec = ycPanel("Curve shape", "ycShape"); const t = el("table", "yc-tbl");
   t.append(headRow(["", "2Y", "10Y", "2s10s", "1 week", "1 month", "3 months", "1Y of 2s10s"]));
@@ -2022,7 +2025,7 @@ function drawYieldsOne(cur, c, body) {
   if (!c) { $("ycTitle").textContent = cur; body.append(el("div", "empty", "No yield data for this currency yet.")); return; }
   $("ycTitle").textContent = cur + " · " + c.name + " government bond yields";
   $("ycNote").prepend(el("p", "note", "Source: " + c.src + ". " + c.note + " Latest date: " + c.dates.at(-1) + "."));
-  const grid = el("div", "fund-grid"); body.append(grid);
+  const grid = el("div", "yc-grid"); body.append(grid);
   const tenors = c.tenors, live = tenors.filter(t => ycLive(cur, t));
   // curve
   const sec = ycPanel("Yield curve", "ycCurve");
@@ -2051,7 +2054,7 @@ function drawYieldsOne(cur, c, body) {
   } else box.replaceWith(el("div", "empty", "Only a single maturity (" + (tenors[0] || "none") + ") is available for " + c.name + ", so there is no curve to draw. Its history is below."));
   // table
   const sec2 = ycPanel("Yields by maturity", "ycTable", "click rows to chart them");
-  const t = el("table", "yc-tbl"); t.append(headRow(["", "Latest", "1D", "1W", "1M", "3M", "1Y", "1Y chart", ""]));
+  const t = el("table", "yc-tbl"); t.append(headRow(["", "Latest", "1 day", "1 week", "1 month", "3 months", "1 year", "Last year", ""]));
   const sel = (YC.hist[cur] || ["2Y", "10Y"]).filter(x => tenors.includes(x));
   if (!sel.length && tenors.length) sel.push(tenors.includes("10Y") ? "10Y" : tenors[0]);
   tenors.forEach(tn => {
@@ -2059,9 +2062,9 @@ function drawYieldsOne(cur, c, body) {
     const on = sel.includes(tn), lv = ycLive(cur, tn);
     const r = el("tr", "row" + (on ? " sel" : "")); r.tabIndex = 0; r.setAttribute("aria-pressed", on);
     const c0 = el("td"); c0.append(el("div", "nm", tn), el("span", "sym", p.at(-1)[0] + (lv ? "" : " · no longer published")));
-    r.append(c0, el("td", "num lt", ycFmt(p.at(-1)[1])));
+    r.append(c0, el("td", "num lt" + (lv ? "" : " faint"), ycFmt(p.at(-1)[1])));
     (c.freq === "monthly" ? [null, null, 31, 92, 365] : [1, 7, 30, 91, 365]).forEach(days => {
-      const td = el("td"); const d = days == null ? null : days === 1 ? (p.length > 1 ? (p.at(-1)[1] - p.at(-2)[1]) * 100 : null) : ycChg(p, days);
+      const td = el("td"); const d = days == null || !lv ? null : days === 1 ? (p.length > 1 ? (p.at(-1)[1] - p.at(-2)[1]) * 100 : null) : ycChg(p, days);
       td.append(d == null ? "—" : chgNode(d, bp(d))); r.append(td);
     });
     const cs = el("td"); cs.append(spark(p.filter(x => x[0] >= valueAt(p, 365)?.[0]))); r.append(cs);

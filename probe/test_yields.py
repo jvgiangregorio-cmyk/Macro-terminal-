@@ -13,10 +13,3 @@ for c, v in d["currencies"].items():
         vals = v["values"][t]; ok = [(dd, x) for dd, x in zip(v["dates"], vals) if x is not None]
         print(f"   {t:>4} n={len(ok):5} first={ok[0]} last3={ok[-3:]}")
 
-import base64, gzip, csv, io
-from fundamentals import _get
-text = _get("https://data.snb.ch/api/cube/rendoblid/data/csv/en?fromDate=2025-07-31").decode("utf-8-sig")
-print("SNB codes on last day:", [r[1] for r in csv.reader(io.StringIO(text), delimiter=";") if len(r) == 3 and r[0] == "2025-07-31"])
-print("SNB dims:", _get("https://data.snb.ch/api/cube/rendoblid/dimensions/en").decode()[:3000])
-blob = base64.b64encode(gzip.compress(open("docs/data/yields.json", "rb").read())).decode()
-print("DUMPSTART"); [print(blob[i:i+4000]) for i in range(0, len(blob), 4000)]; print("DUMPEND")
