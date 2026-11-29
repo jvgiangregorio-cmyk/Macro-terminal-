@@ -483,7 +483,7 @@ table.corr td.dg{background:var(--grid)}
   </div>
 
   <footer>
-    Prices: Twelve Data (currencies, gold and bitcoin every 20 minutes on weekdays; ETFs every 20 minutes in US market hours; the 21 currency crosses are worked out from the dollar pairs). Rates, spreads and economic data: FRED, Federal Reserve Bank of St. Louis (usually one business day behind). Futures positioning: CFTC Commitments of Traders, futures-only Legacy (large speculators), Traders in Financial Futures (leveraged funds, asset managers) and Disaggregated (managed money) reports (positions as of Tuesday, released Friday). UK rates and sterling: Bank of England. Earnings dates: Finnhub. Research: publishers' RSS feeds, checked hourly (headlines and links only; the reports stay on the publishers' sites). Fundamentals: FRED, ONS, ECB, Statistics Bureau of Japan, SNB, Statistics Canada, RBA, OECD and BIS (checked every 6 hours). Government bond yields: FRED, Bank of England, Bundesbank, Japan's Ministry of Finance, SNB, Bank of Canada, RBA and the OECD (checked every 3 hours; most are one or two days behind).
+    Prices: Twelve Data (currencies, gold and bitcoin every 20 minutes on weekdays; ETFs every 20 minutes in US market hours; the 21 currency crosses are worked out from the dollar pairs). Rates, spreads and economic data: FRED, Federal Reserve Bank of St. Louis (usually one business day behind). Futures positioning: CFTC Commitments of Traders, futures-only Legacy (large speculators), Traders in Financial Futures (leveraged funds, asset managers) and Disaggregated (managed money) reports (positions as of Tuesday, released Friday). UK rates and sterling: Bank of England. Earnings dates: Finnhub. Research: publishers' RSS feeds, checked hourly (headlines and links only; the reports stay on the publishers' sites). Fundamentals: FRED, ONS, ECB, Statistics Bureau of Japan, SNB, Statistics Canada, RBA, OECD and BIS (checked every 6 hours). Government bond yields: FRED, Bank of England, Bundesbank, Japan's Ministry of Finance, SNB, Bank of Canada, RBA and the OECD (checked hourly; US yields come from the Treasury the same evening, most others are one or two days behind).
     The data refreshes on GitHub every 10 minutes (each source on its own timer, shown under each panel in UK time) and this page re-reads it every 2 minutes. Economic calendar: Forex Factory. Not investment advice.
   </footer>
 </div>
@@ -855,7 +855,7 @@ const ukTime = iso => {
 const SRC_LABEL = { prices_fx: "FX, gold & bitcoin", prices_us: "ETFs", fred: "FRED", boe: "Bank of England", cot: "CFTC",
   calendar: "earnings & US dates", forexfactory: "Forex Factory", price_history: "price history", fundamentals: "economic data", yields: "bond yields", policy: "central bank pricing", research: "research feeds" };
 const SRC_EVERY = { prices_fx: "every 20 min on weekdays", prices_us: "every 20 min in US market hours", fred: "every 30 min", boe: "every 30 min",
-  cot: "every 10 min (new report weekly)", calendar: "hourly", forexfactory: "every 30 min", price_history: "daily", fundamentals: "every 6 hours", yields: "every 3 hours", policy: "every 30 min", research: "hourly" };
+  cot: "every 10 min (new report weekly)", calendar: "hourly", forexfactory: "every 30 min", price_history: "daily", fundamentals: "every 6 hours", yields: "hourly", policy: "every 30 min", research: "hourly" };
 function stampNode(srcs) {
   const st = D.status && D.status.sources || {};
   const box = el("div", "upd");

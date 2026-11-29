@@ -38,7 +38,7 @@ NAMES = {"USD": "United States", "EUR": "Euro area (Germany)", "GBP": "United Ki
          "CHF": "Switzerland", "CAD": "Canada", "AUD": "Australia", "NZD": "New Zealand"}
 ORDER = ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD"]
 
-FRED_US = {"3M": "DGS3MO", "1Y": "DGS1", "2Y": "DGS2", "3Y": "DGS3", "5Y": "DGS5", "7Y": "DGS7",
+FRED_US = {"1M": "DGS1MO", "3M": "DGS3MO", "6M": "DGS6MO", "1Y": "DGS1", "2Y": "DGS2", "3Y": "DGS3", "5Y": "DGS5", "7Y": "DGS7",
            "10Y": "DGS10", "20Y": "DGS20", "30Y": "DGS30"}
 BOE_TENORS = {"1Y": 1, "2Y": 2, "3Y": 3, "5Y": 5, "7Y": 7, "10Y": 10, "20Y": 20, "30Y": 30}
 BOE_LATEST = "https://www.bankofengland.co.uk/-/media/boe/files/statistics/yield-curves/latest-yield-curve-data.zip"
@@ -55,7 +55,8 @@ BOC_TENORS = {"2Y": "BD.CDN.2YR.DQ.YLD", "3Y": "BD.CDN.3YR.DQ.YLD", "5Y": "BD.CD
 RBA_TENORS = {"2Y": "FCMYGBAG2D", "3Y": "FCMYGBAG3D", "5Y": "FCMYGBAG5D", "10Y": "FCMYGBAG10D"}
 
 SOURCES = {
-    "USD": ("FRED (US Treasury)", "daily", "US Treasury constant-maturity yields."),
+    "USD": ("US Treasury (history via FRED)", "daily", "US Treasury par yields. The latest days come straight from the Treasury's own "
+            "daily curve, published the same evening; FRED, which supplies the history, is usually a business day later."),
     "EUR": ("Bundesbank", "daily", "German government (Bund) yields, the usual euro benchmark, from the Bundesbank's fitted curve."),
     "GBP": ("Bank of England", "daily", "Gilt spot (zero-coupon) yields from the Bank of England's fitted curve, usually 1-2 days behind."),
     "JPY": ("Japan Ministry of Finance", "daily", "JGB yields published by Japan's Ministry of Finance, 1 day behind."),
@@ -83,11 +84,52 @@ def fred(key, sid, start):
 # ---------------------------------------------------------------- one function per source
 # Each returns {tenor: {date: value}} (only the dates it found).
 
+TREASURY_URL = ("https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/"
+                "{y}/all?type=daily_treasury_yield_curve&field_tdr_date_value={y}&page&_format=csv")
+TREASURY_COLS = {"1 Mo": "1M", "3 Mo": "3M", "6 Mo": "6M", "1 Yr": "1Y", "2 Yr": "2Y", "3 Yr": "3Y", "5 Yr": "5Y",
+                 "7 Yr": "7Y", "10 Yr": "10Y", "20 Yr": "20Y", "30 Yr": "30Y"}
+
+
+def treasury_recent():
+    """The US Treasury's own daily par yield curve for this year (and last year in early January).
+    It is published each evening, a business day before FRED has it. -> {tenor: {date: value}}"""
+    today = dt.date.today()
+    out = {}
+    for y in ([today.year - 1] if today.month == 1 and today.day <= 10 else []) + [today.year]:
+        rows = list(csv.reader(io.StringIO(_get(TREASURY_URL.format(y=y)).decode("utf-8-sig", "replace"))))
+        if not rows or rows[0][0].strip() != "Date":
+            raise RuntimeError("unexpected reply from the Treasury")
+        idx = {TREASURY_COLS[h.strip()]: i for i, h in enumerate(rows[0]) if h.strip() in TREASURY_COLS}
+        for r in rows[1:]:
+            try:
+                day = dt.datetime.strptime(r[0].strip(), "%m/%d/%Y").date().isoformat()
+            except (ValueError, IndexError):
+                continue
+            for t, i in idx.items():
+                v = _num(r[i]) if i < len(r) else None
+                if v is not None:
+                    out.setdefault(t, {})[day] = v
+    return out
+
+
 def get_usd(key, start, have):
-    if not key:
-        raise RuntimeError("FRED_API_KEY is not set")
-    since = max(start, recent(have, 40))
-    return {t: fred(key, sid, since) for t, sid in FRED_US.items()}
+    out = {}
+    if key:
+        since = max(start, recent(have, 40))
+        try:
+            out = {t: fred(key, sid, since if have.get(t) else start) for t, sid in FRED_US.items()}
+        except Exception as e:  # noqa: BLE001
+            print(f"  USD FRED: {e}")
+    try:
+        for t, pts in treasury_recent().items():
+            out.setdefault(t, {}).update({d: v for d, v in pts.items() if d >= start})
+    except Exception as e:  # noqa: BLE001
+        if not out:
+            raise
+        print(f"  USD Treasury: {e}")
+    if not out:
+        raise RuntimeError("FRED_API_KEY is not set and the Treasury didn't answer")
+    return out
 
 
 def excel_day(v):
@@ -278,7 +320,7 @@ def get_nzd(key, start, have):
 
 FETCH = {"USD": get_usd, "EUR": get_eur, "GBP": get_gbp, "JPY": get_jpy, "CHF": get_chf,
          "CAD": get_cad, "AUD": get_aud, "NZD": get_nzd}
-TENOR_ORDER = ["3M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "15Y", "20Y", "30Y", "40Y", "Long"]
+TENOR_ORDER = ["1M", "3M", "6M", "1Y", "2Y", "3Y", "5Y", "7Y", "10Y", "15Y", "20Y", "30Y", "40Y", "Long"]
 
 
 # ---------------------------------------------------------------- helpers
