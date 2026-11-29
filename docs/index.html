@@ -156,6 +156,17 @@ details.tbl table{margin-top:6px;max-width:360px}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ov-bg:#111111;--ev:#d9a933}}
 :root[data-theme="dark"]{--ov-bg:#111111;--ev:#d9a933}
 .fx-toggle{margin:-2px 0 8px}
+/* yield curves */
+.faint{color:var(--faint)}
+.yc-reg{font-size:12px;white-space:nowrap}
+.yc-reg.st{color:var(--s2)} .yc-reg.fl{color:var(--s1)}
+.yc-bar{display:flex;flex-wrap:wrap;gap:6px 12px;align-items:center;margin-bottom:8px;font-size:12px;color:var(--faint)}
+.yc-bar .ranges{margin-left:auto}
+.yc-date input{font:inherit;color:var(--text);background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:2px 6px;margin-left:4px}
+.yc-tbl td.act{width:1%}
+.yc-regime{margin:10px 0 6px;color:var(--muted)}
+#ycNote .note{margin-bottom:10px}
+@media (max-width:640px){.yc-tbl th:nth-child(n+5):nth-child(-n+6),.yc-tbl tr.row > td:nth-child(n+5):nth-child(-n+6){display:none}}
 /* fundamentals */
 .subtabs{display:flex;flex-wrap:wrap;gap:4px;margin:0 0 12px}
 .subtabs button{font:500 12.5px "IBM Plex Mono",monospace;padding:4px 12px}
@@ -289,6 +300,7 @@ table.corr td.dg{background:var(--grid)}
     <button type="button" role="tab" data-tab="equities">Equities</button>
     <button type="button" role="tab" data-tab="commodities">Commodities</button>
     <button type="button" role="tab" data-tab="rates">Rates</button>
+    <button type="button" role="tab" id="tabbtn-yc" data-tab="yc">Yield curves</button>
     <button type="button" role="tab" data-tab="cb">Central banks</button>
     <button type="button" role="tab" data-tab="positioning">Positioning</button>
     <button type="button" role="tab" data-tab="economy">Economy</button>
@@ -426,6 +438,16 @@ table.corr td.dg{background:var(--grid)}
     <div class="fund-grid" id="fundBody"></div>
   </div>
 
+  <div id="tab-yc" role="tabpanel" aria-labelledby="tabbtn-yc" hidden>
+    <div class="fund-tabs-row"><nav class="subtabs" id="ycTabs" role="tablist" aria-label="Currencies"></nav><span data-help="ycTabs"></span></div>
+    <div class="fund-head">
+      <div class="fund-title" id="ycTitle"></div>
+      <div class="upd" data-src="yields"></div>
+    </div>
+    <div id="ycNote"></div>
+    <div id="ycBody"></div>
+  </div>
+
   <div id="tab-overlays" role="tabpanel" aria-labelledby="tabbtn-overlays" hidden>
     <section class="panel ov-panel">
       <div class="ov-controls">
@@ -458,7 +480,7 @@ table.corr td.dg{background:var(--grid)}
   </div>
 
   <footer>
-    Prices: Twelve Data (currencies, gold and bitcoin every 20 minutes on weekdays; ETFs every 20 minutes in US market hours; the 21 currency crosses are worked out from the dollar pairs). Rates, spreads and economic data: FRED, Federal Reserve Bank of St. Louis (usually one business day behind). Futures positioning: CFTC Commitments of Traders, futures-only Legacy (large speculators), Traders in Financial Futures (leveraged funds, asset managers) and Disaggregated (managed money) reports (positions as of Tuesday, released Friday). UK rates and sterling: Bank of England. Earnings dates: Finnhub. Research: publishers' RSS feeds, checked hourly (headlines and links only; the reports stay on the publishers' sites). Fundamentals: FRED, ONS, ECB, Statistics Bureau of Japan, SNB, Statistics Canada, RBA, OECD and BIS (checked every 6 hours).
+    Prices: Twelve Data (currencies, gold and bitcoin every 20 minutes on weekdays; ETFs every 20 minutes in US market hours; the 21 currency crosses are worked out from the dollar pairs). Rates, spreads and economic data: FRED, Federal Reserve Bank of St. Louis (usually one business day behind). Futures positioning: CFTC Commitments of Traders, futures-only Legacy (large speculators), Traders in Financial Futures (leveraged funds, asset managers) and Disaggregated (managed money) reports (positions as of Tuesday, released Friday). UK rates and sterling: Bank of England. Earnings dates: Finnhub. Research: publishers' RSS feeds, checked hourly (headlines and links only; the reports stay on the publishers' sites). Fundamentals: FRED, ONS, ECB, Statistics Bureau of Japan, SNB, Statistics Canada, RBA, OECD and BIS (checked every 6 hours). Government bond yields: FRED, Bank of England, Bundesbank, Japan's Ministry of Finance, SNB, Bank of Canada, RBA and the OECD (checked every 3 hours; most are one or two days behind).
     The data refreshes on GitHub every 10 minutes (each source on its own timer, shown under each panel in UK time) and this page re-reads it every 2 minutes. Economic calendar: Forex Factory. Not investment advice.
   </footer>
 </div>
@@ -479,10 +501,18 @@ const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls)
 const SVGNS = "http://www.w3.org/2000/svg";
 const sv = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); return e; };
 
-let D = { scan: null, prices: null, hist: null, fred: null, cot: null, boe: null, cal: null, ff: null, status: null, fund: null, policy: null, research: null };
+let D = { yields: null, scan: null, prices: null, hist: null, fred: null, cot: null, boe: null, cal: null, ff: null, status: null, fund: null, policy: null, research: null };
 
 // ---------- "?" help buttons: hover on a computer, tap or click on a phone
 const HELP = {
+  // yield curves
+  ycTabs: "Government bond yields for each of the eight major currencies. 'All' compares them side by side; pick a currency for its whole curve. A government bond yield is the interest rate a government pays to borrow for that many years.",
+  ycShape: "How each country's yield curve has changed shape. 2s10s is the 10-year yield minus the 2-year, in basis points (bp, hundredths of a percentage point): positive means long-term rates are higher, negative means the curve is 'inverted'. 'Steepener' means the gap widened, 'flattener' that it narrowed. 'Bear' means yields mostly rose (bond prices fell), 'bull' that they mostly fell. A 'twist' is when the two ends moved in opposite directions. Short yields follow what the central bank is expected to do; long yields also reflect growth, inflation and supply of bonds.",
+  ycCompare: "The same measure for every currency on one chart, so you can see when curves move together and when one breaks away. Missing days (holidays) carry the last value forward.",
+  ycCurve: "The yield for each maturity on one day, from short (left) to long (right). Normally the line slopes up, because lenders want more to lock money away for longer. Compare today's curve with a month and a year ago, or pick any date. Maturities are spaced evenly, not to scale.",
+  ycTable: "Each maturity's latest yield and how much it has moved, in basis points (bp, hundredths of a percentage point). Click a row to add or remove it from the chart below (up to 4). '+ Overlay' puts it on the Chart overlays page.",
+  ycHist: "How the chosen maturities have moved over time. Click rows in the table above to change which ones are shown.",
+  ycSlope: "Curve slope: the long yield minus the short yield, in basis points. Rising means the curve is steepening, falling means flattening. Below zero the curve is inverted (short rates above long rates), which has often come before recessions. The shape label uses the 2-year and 10-year moves; see the 'All' page help for what the labels mean.",
   // scanner
   scanAlerts: "A short list of everything the scanner's rules flagged: unusually big moves, markets crossing their 200-day average, positioning at a 3-year extreme, and pairs of markets that stopped behaving the way they usually do. These are simple rules on the data already on this page, not predictions. Click an alert to chart that market.",
   scanMoves: "How big each market's latest move was compared with its normal day. 'Size' divides the move by the typical daily move over the last 60 days (a z-score): 1 is an ordinary day, 2 or more is unusual (about 1 day in 20), 3 or more is rare. 'Week' does the same for the last 5 days. Prices are in %, yields and credit spreads in basis points (bp, hundredths of a percentage point).",
@@ -820,9 +850,9 @@ const ukTime = iso => {
   return day === today ? t : day + " " + t;
 };
 const SRC_LABEL = { prices_fx: "FX, gold & bitcoin", prices_us: "ETFs", fred: "FRED", boe: "Bank of England", cot: "CFTC",
-  calendar: "earnings & US dates", forexfactory: "Forex Factory", price_history: "price history", fundamentals: "economic data", policy: "central bank pricing", research: "research feeds" };
+  calendar: "earnings & US dates", forexfactory: "Forex Factory", price_history: "price history", fundamentals: "economic data", yields: "bond yields", policy: "central bank pricing", research: "research feeds" };
 const SRC_EVERY = { prices_fx: "every 20 min on weekdays", prices_us: "every 20 min in US market hours", fred: "every 30 min", boe: "every 30 min",
-  cot: "every 10 min (new report weekly)", calendar: "hourly", forexfactory: "every 30 min", price_history: "daily", fundamentals: "every 6 hours", policy: "every 30 min", research: "hourly" };
+  cot: "every 10 min (new report weekly)", calendar: "hourly", forexfactory: "every 30 min", price_history: "daily", fundamentals: "every 6 hours", yields: "every 3 hours", policy: "every 30 min", research: "hourly" };
 function stampNode(srcs) {
   const st = D.status && D.status.sources || {};
   const box = el("div", "upd");
@@ -982,7 +1012,7 @@ function lineChart(box, series, opt) {
   const W = box.clientWidth || 600, H = box.clientHeight || 300;
   const m = { l: 8, r: 58, t: 10, b: 24 };
   const iw = W - m.l - m.r, ih = H - m.t - m.b;
-  const all = series.flatMap(s => s.pts.map(p => p[1]));
+  const all = series.flatMap(s => s.pts.map(p => p[1])).filter(v => v != null);
   let lo = Math.min(...all), hi = Math.max(...all); const pad = (hi - lo) * 0.06 || Math.abs(hi) * 0.01 || 1; lo -= pad; hi += pad;
   const { ticks, step } = niceTicks(lo, hi, 5);
   const n = series[0].pts.length;
@@ -1366,15 +1396,16 @@ function renderAll() {
   if (activeTab === "overlays") { drawHeader(); drawOverlay(); return; }
   if (activeTab === "fund") { drawHeader(); drawFund(); drawStamps(); return; }
   if (activeTab === "scan") { drawHeader(); drawScanner(); return; }
+  if (activeTab === "yc") { drawHeader(); drawYields(); drawStamps(); return; }
   fitSelection(); applyView();
   drawHeader(); drawRanges(); drawMain(); drawMarkets(); drawCot(); drawRates(); drawUK(); drawPolicy(); drawCalendar(); drawStamps(); drawCurve(); drawEcon(); drawResearch();
 }
 
 // ---------- tabs
 // Category tabs (Currencies, Rates, ...) reuse the Homepage panels and just show the ones that belong to them.
-const TAB_HASH = { scan: "#scanner", overlays: "#overlays", fund: "#fundamentals", fx: "#currencies", equities: "#equities", commodities: "#commodities",
+const TAB_HASH = { yc: "#yield-curves", scan: "#scanner", overlays: "#overlays", fund: "#fundamentals", fx: "#currencies", equities: "#equities", commodities: "#commodities",
   rates: "#rates", cb: "#central-banks", positioning: "#positioning", economy: "#economy", research: "#research" };
-const ALL_TABS = ["home", "scan", "fund", "overlays", "fx", "equities", "commodities", "rates", "cb", "positioning", "economy", "research"];
+const ALL_TABS = ["home", "scan", "yc", "fund", "overlays", "fx", "equities", "commodities", "rates", "cb", "positioning", "economy", "research"];
 let activeTab = "home";
 try {
   const fromHash = Object.keys(TAB_HASH).find(k => TAB_HASH[k] === location.hash);
@@ -1406,8 +1437,8 @@ function fitSelection() {
 function showTab(name) {
   activeTab = name;
   document.querySelectorAll(".tabs button").forEach(b => b.setAttribute("aria-selected", b.dataset.tab === name));
-  $("tab-fund").hidden = name !== "fund"; $("tab-overlays").hidden = name !== "overlays"; $("tab-scan").hidden = name !== "scan";
-  $("tab-home").hidden = name === "fund" || name === "overlays" || name === "scan";
+  $("tab-fund").hidden = name !== "fund"; $("tab-overlays").hidden = name !== "overlays"; $("tab-scan").hidden = name !== "scan"; $("tab-yc").hidden = name !== "yc";
+  $("tab-home").hidden = name === "fund" || name === "overlays" || name === "scan" || name === "yc";
   try { localStorage.setItem("mt-tab", name); history.replaceState(null, "", TAB_HASH[name] || location.pathname); } catch (e) {}
   hideTip(); closeSearch();
   if (name === "overlays") drawOverlay(); else renderAll();
@@ -1455,6 +1486,18 @@ function ovCatalogue() {
     cat["fund:" + i.id] = { name: i.country + ": " + i.name, short: i.cur + " " + i.name, group: "Fundamentals · " + i.cur + " " + i.country,
       pts, fmt: v => fundFmt(i, v), freq: dobs.length ? "daily" : FREQ_LABEL[i.freq] || "monthly", src: dobs.length ? (D.boe && D.boe.series[FUND_DAILY[i.id]] ? "boe" : "fred") : "fundamentals",
       chg: i.unit === "%" ? "pp" : /change/i.test(i.name) ? "diff" : "pct", alias: CUR_ALIAS[i.cur] || "" };
+  });
+  YC_CURS.forEach(cur => {
+    const c = ycData(cur); if (!c) return;
+    const grp = "Government bond yields · " + cur + " " + c.name, freq = c.freq, alias = CUR_ALIAS[cur] || "";
+    c.tenors.forEach(t => {
+      cat["yld:" + cur + "." + t] = { name: c.name + ": " + t + " government bond yield", short: cur + " " + t, group: grp,
+        pts: () => ycPts(cur, t), fmt: ycFmt, freq, src: "yields", chg: "pp", alias: alias + " bond yield govt " + t.toLowerCase() };
+    });
+    ycSpreads(cur).forEach(([a, b, name]) => {
+      cat["yld:" + cur + "." + name] = { name: c.name + ": " + name + " curve slope (" + b + " minus " + a + ", bp)", short: cur + " " + name, group: grp,
+        pts: () => ycSpreadPts(cur, a, b).map(p => [p[0], p[1] * 100]), fmt: v => fmt(v, 0) + " bp", freq, src: "yields", chg: "diff", alias: alias + " curve slope spread steepener flattener" };
+    });
   });
   (D.cot && D.cot.markets || []).forEach(m => {
     cat["cot:" + m.code] = { name: m.name + " large speculators net", short: "COT " + m.name, group: "Futures positioning (COT)",
@@ -1802,6 +1845,282 @@ function drawFund() {
   after.forEach(f => f());
 }
 
+// ---------- yield curves (scripts/yields.py collects them; this draws them)
+const YC_CURS = ["USD", "EUR", "GBP", "JPY", "CHF", "CAD", "AUD", "NZD"];
+const YC_RANGES = { "6M": 183, "1Y": 366, "2Y": 731, "5Y": 1827, "10Y": 3653 };
+const YC_MAX_HIST = 4;
+let YC = { cur: "ALL", cmp: "", range: "2Y", hist: {}, allView: "2s10s" };
+try { const s = JSON.parse(localStorage.getItem("mt-yc") || "null"); if (s) YC = Object.assign(YC, s); } catch (e) {}
+const ycSave = () => { try { localStorage.setItem("mt-yc", JSON.stringify({ cur: YC.cur, range: YC.range, hist: YC.hist, allView: YC.allView })); } catch (e) {} };
+let ycMemo = { src: null, pts: {} };
+function ycData(cur) { return D.yields && D.yields.currencies && D.yields.currencies[cur] || null; }
+function ycPts(cur, tenor) {
+  if (ycMemo.src !== D.yields) ycMemo = { src: D.yields, pts: {} };
+  const k = cur + "." + tenor;
+  if (!ycMemo.pts[k]) {
+    const c = ycData(cur), v = c && c.values[tenor];
+    ycMemo.pts[k] = v ? c.dates.map((d, i) => [d, v[i]]).filter(p => p[1] != null) : [];
+  }
+  return ycMemo.pts[k];
+}
+// spread long minus short, in percentage points, on days both were published
+function ycSpreadPts(cur, a, b) {
+  const k = cur + "." + a + "-" + b;
+  ycPts(cur, a);
+  if (!ycMemo.pts[k]) {
+    const c = ycData(cur), va = c && c.values[a], vb = c && c.values[b];
+    ycMemo.pts[k] = va && vb ? c.dates.map((d, i) => [d, va[i] != null && vb[i] != null ? vb[i] - va[i] : null]).filter(p => p[1] != null) : [];
+  }
+  return ycMemo.pts[k];
+}
+// the spreads that make sense for each curve
+function ycSpreads(cur) {
+  const c = ycData(cur); if (!c) return [];
+  const has = t => c.tenors.includes(t) && ycPts(cur, t).length;
+  const out = [];
+  if (has("2Y") && has("10Y")) out.push(["2Y", "10Y", "2s10s"]);
+  if (has("5Y") && has("30Y")) out.push(["5Y", "30Y", "5s30s"]);
+  else if (has("5Y") && has("Long")) out.push(["5Y", "Long", "5s-long"]);
+  if (has("10Y") && has("30Y")) out.push(["10Y", "30Y", "10s30s"]);
+  return out;
+}
+const bp = v => v == null || isNaN(v) ? "—" : (v > 0 ? "+" : v < 0 ? "−" : "") + fmt(Math.abs(v), 0) + " bp";
+const ycFmt = v => v == null ? "—" : fmt(v, 2) + "%";
+// change in basis points over `days` calendar days, measured from the series' own latest date
+function ycChg(pts, days) {
+  if (!pts.length) return null;
+  const then = valueAt(pts, days);
+  return then ? (pts.at(-1)[1] - then[1]) * 100 : null;
+}
+// Is a series still being published? (the Swiss curve beyond 10 years stopped in 2025)
+function ycLive(cur, t) {
+  const c = ycData(cur), p = ycPts(cur, t); if (!c || !p.length) return false;
+  return tms(c.dates.at(-1)) - tms(p.at(-1)[0]) < (c.freq === "monthly" ? 75 : 12) * 864e5;
+}
+// How the curve's shape changed: which end moved more, and were yields rising (bear) or falling (bull)
+function ycRegime(cur, days) {
+  if (!ycLive(cur, "2Y") || !ycLive(cur, "10Y")) return null;
+  const d2 = ycChg(ycPts(cur, "2Y"), days), d10 = ycChg(ycPts(cur, "10Y"), days);
+  if (d2 == null || d10 == null) return null;
+  const ds = d10 - d2;
+  let label;
+  if (Math.abs(ds) < 5) label = Math.abs(d2) < 5 && Math.abs(d10) < 5 ? "Little change" : d10 > 0 ? "Parallel rise" : "Parallel fall";
+  else if (ds > 0) label = d2 >= 0 && d10 >= 0 ? "Bear steepener" : d2 <= 0 && d10 <= 0 ? "Bull steepener" : "Steepening twist";
+  else label = d2 >= 0 && d10 >= 0 ? "Bear flattener" : d2 <= 0 && d10 <= 0 ? "Bull flattener" : "Flattening twist";
+  return { d2, d10, ds, label };
+}
+function regimeNode(r) {
+  if (!r) return el("span", "faint", "—");
+  const s = el("span", "yc-reg " + (/steep/i.test(r.label) ? "st" : /flat/i.test(r.label) ? "fl" : ""), r.label);
+  s.title = "2-year " + bp(r.d2) + ", 10-year " + bp(r.d10) + ", 2s10s " + bp(r.ds);
+  return s;
+}
+// several daily series on one date axis (last value carried over holidays, up to 7 days)
+function ycAlign(list, cutoff) {
+  const days = [...new Set(list.flatMap(s => s.pts.filter(p => p[0] >= cutoff).map(p => p[0])))].sort();
+  return list.map(s => {
+    let j = 0, last = null, lastD = null;
+    const pts = days.map(d => {
+      while (j < s.pts.length && s.pts[j][0] <= d) { last = s.pts[j][1]; lastD = s.pts[j][0]; j++; }
+      return [d, lastD && tms(d) - tms(lastD) <= (s.monthly ? 40 : 7) * 864e5 ? last : null];
+    });
+    return Object.assign({}, s, { pts });
+  });
+}
+function ycRanges(box, redraw) {
+  const rg = el("div", "ranges"); rg.setAttribute("role", "group"); rg.setAttribute("aria-label", "Time range");
+  Object.keys(YC_RANGES).forEach(k => { const b = el("button", "", k); b.type = "button"; b.setAttribute("aria-pressed", k === YC.range); b.onclick = () => { YC.range = k; ycSave(); redraw(); }; rg.append(b); });
+  box.append(rg);
+}
+function ycPanel(title, help, extra) {
+  const sec = el("section", "panel"); const h = el("h2", "", title); if (help) h.append(hq(HELP[help], title));
+  if (extra) h.append(el("span", "", extra));
+  sec.append(h); return sec;
+}
+function ycChartBox(h, label) { const b = el("div", "chart"); b.style.height = h + "px"; b.tabIndex = 0; b.setAttribute("aria-label", label + ". Use left and right arrow keys to read values."); return b; }
+function ycOvButton(key, label) {
+  const inOv = OV.series.includes(key);
+  const ob = el("button", "fund-btn" + (inOv ? " on" : ""), inOv ? "In overlays →" : "+ Overlay"); ob.type = "button";
+  ob.title = inOv ? "Open the Chart overlays page" : "Add " + label + " to Chart overlays";
+  ob.onclick = e => {
+    e.stopPropagation();
+    if (OV.series.includes(key)) { showTab("overlays"); return; }
+    if (addToOverlay(key) === "full") { ob.textContent = "Overlays full (" + OV_MAX + ")"; return; }
+    ob.textContent = "In overlays →"; ob.classList.add("on"); ob.title = "Open the Chart overlays page";
+  };
+  return ob;
+}
+
+function drawYields() {
+  if (activeTab !== "yc") return;
+  const C = D.yields && D.yields.currencies;
+  $("ycTabs").replaceChildren(...["ALL"].concat(YC_CURS).map(cur => {
+    const b = el("button", "", cur === "ALL" ? "All" : cur); b.type = "button"; b.setAttribute("role", "tab"); b.setAttribute("aria-selected", cur === YC.cur);
+    b.append(el("small", "", cur === "ALL" ? "compare" : C && C[cur] ? C[cur].name.replace(" (Germany)", "") : ""));
+    b.onclick = () => { YC.cur = cur; YC.cmp = ""; ycSave(); drawYields(); };
+    return b;
+  }));
+  const body = $("ycBody"); body.replaceChildren(); $("ycNote").replaceChildren();
+  if (!C) { $("ycTitle").textContent = "Government bond yields"; body.append(el("div", "empty", D.yields === null || D.yields === undefined ? "Loading yields… If this stays empty, the first download hasn't run yet; it runs within 10 minutes of the update going live." : "No yield data yet.")); return; }
+  const errs = D.yields.errors || [];
+  if (errs.length) {
+    const d = el("details"); d.append(el("summary", "", errs.length + " source(s) didn't refresh on the last check (older figures are kept)"));
+    const ul = el("ul"); errs.forEach(e => ul.append(el("li", "", e))); d.append(ul); $("ycNote").append(d);
+  }
+  if (YC.cur === "ALL") drawYieldsAll(C, body); else drawYieldsOne(YC.cur, C[YC.cur], body);
+}
+
+function drawYieldsAll(C, body) {
+  $("ycTitle").textContent = "Government bond yields · all eight currencies";
+  $("ycNote").prepend(el("p", "note", "Daily yields from each country's central bank or finance ministry (New Zealand: monthly). Pick a currency above for its full curve. bp = basis points, hundredths of a percentage point."));
+  const grid = el("div", "fund-grid"); body.append(grid);
+  // shape table
+  const sec = ycPanel("Curve shape", "ycShape"); const t = el("table", "yc-tbl");
+  t.append(headRow(["", "2Y", "10Y", "2s10s", "1 week", "1 month", "3 months", "1Y of 2s10s"]));
+  YC_CURS.forEach(cur => {
+    const c = C[cur]; if (!c) return;
+    const p2 = ycLive(cur, "2Y") ? ycPts(cur, "2Y") : [], p10 = ycPts(cur, "10Y"), sp = p2.length ? ycSpreadPts(cur, "2Y", "10Y") : [];
+    const r = el("tr", "row"); r.tabIndex = 0;
+    const c0 = el("td"); c0.append(el("div", "nm", cur), el("span", "sym", c.name.replace(" (Germany)", " · Bund") + " · " + (p10.length ? p10.at(-1)[0].slice(5) : "")));
+    r.append(c0, el("td", "num", p2.length ? ycFmt(p2.at(-1)[1]) : "—"), el("td", "num", p10.length ? ycFmt(p10.at(-1)[1]) : "—"),
+      el("td", "num", sp.length ? bp(sp.at(-1)[1] * 100).replace("+", "") : "—"));
+    [7, 30, 91].forEach(days => { const td = el("td"); td.append(regimeNode(ycRegime(cur, days))); r.append(td); });
+    const cs = el("td"); if (sp.length) cs.append(spark(sp.filter(x => x[0] >= valueAt(sp, 365)?.[0]))); r.append(cs);
+    const open = () => { YC.cur = cur; ycSave(); drawYields(); window.scrollTo({ top: 0, behavior: "smooth" }); };
+    r.onclick = open; r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } };
+    t.append(r);
+  });
+  sec.append(t);
+  sec.append(el("p", "note", "Switzerland publishes only a daily 10-year yield since July 2025, and New Zealand's free data is a monthly 10-year average, so neither has a 2s10s or a shape reading. Hover a shape label for the moves behind it."));
+  grid.append(sec);
+  // comparison chart
+  const sec2 = ycPanel("Compare over time", "ycCompare");
+  const bar = el("div", "bar yc-bar");
+  const tg = el("div", "ov-group"); tg.setAttribute("role", "group"); tg.setAttribute("aria-label", "What to compare");
+  [["2s10s", "2s10s"], ["2Y", "2-year"], ["10Y", "10-year"]].forEach(([k, lab]) => { const b = el("button", "", lab); b.type = "button"; b.setAttribute("aria-pressed", k === YC.allView); b.onclick = () => { YC.allView = k; ycSave(); drawYields(); }; tg.append(b); });
+  bar.append(tg); ycRanges(bar, drawYields); sec2.append(bar);
+  const box = ycChartBox(300, "Comparison chart"); sec2.append(box);
+  const leg = el("div", "legend"); sec2.append(leg);
+  grid.append(sec2);
+  const list = YC_CURS.map((cur, i) => {
+    const c = C[cur]; if (!c) return null;
+    const pts = YC.allView === "2s10s" ? (ycLive(cur, "2Y") ? ycSpreadPts(cur, "2Y", "10Y").map(p => [p[0], p[1] * 100]) : [])
+      : YC.allView === "2Y" ? (ycLive(cur, "2Y") ? ycPts(cur, "2Y") : []) : ycPts(cur, "10Y");
+    return pts.length ? { name: cur, pts, color: OV_COLORS[i], monthly: c.freq === "monthly" } : null;
+  }).filter(Boolean);
+  const end = list.reduce((m, s) => s.pts.at(-1)[0] > m ? s.pts.at(-1)[0] : m, "");
+  const cut = new Date(tms(end) - YC_RANGES[YC.range] * 864e5).toISOString().slice(0, 10);
+  const al = ycAlign(list, cut).filter(s => s.pts.some(p => p[1] != null));
+  if (al.length && al[0].pts.length > 1) {
+    const isBp = YC.allView === "2s10s";
+    lineChart(box, al, { xLabels: "date", zero: isBp, fmtY: v => isBp ? bp(v).replace("+", "") : ycFmt(v), fmtTick: v => isBp ? fmt(v, 0) : fmt(v, 2) + "%" });
+    al.forEach(s => { const sp = el("span"); const i = el("i"); i.style.background = s.color; sp.append(i, document.createTextNode(s.name)); leg.append(sp); });
+  } else box.append(el("div", "empty", "No data for this range yet."));
+}
+
+function drawYieldsOne(cur, c, body) {
+  if (!c) { $("ycTitle").textContent = cur; body.append(el("div", "empty", "No yield data for this currency yet.")); return; }
+  $("ycTitle").textContent = cur + " · " + c.name + " government bond yields";
+  $("ycNote").prepend(el("p", "note", "Source: " + c.src + ". " + c.note + " Latest date: " + c.dates.at(-1) + "."));
+  const grid = el("div", "fund-grid"); body.append(grid);
+  const tenors = c.tenors, live = tenors.filter(t => ycLive(cur, t));
+  // curve
+  const sec = ycPanel("Yield curve", "ycCurve");
+  const bar = el("div", "bar yc-bar");
+  const lab = el("label", "yc-date", "Compare with ");
+  const inp = el("input"); inp.type = "date"; inp.value = YC.cmp; inp.min = c.dates[0]; inp.max = c.dates.at(-1); inp.setAttribute("aria-label", "Compare with the curve on this date");
+  inp.onchange = () => { YC.cmp = inp.value; drawYields(); };
+  lab.append(inp); bar.append(lab);
+  if (YC.cmp) { const x = el("button", "fund-btn", "Clear"); x.type = "button"; x.onclick = () => { YC.cmp = ""; drawYields(); }; bar.append(x); }
+  sec.append(bar);
+  const box = ycChartBox(260, "Yield curve chart"); sec.append(box);
+  const leg = el("div", "legend"); sec.append(leg);
+  grid.append(sec);
+  const last = c.dates.at(-1);
+  const curveOn = d => tenors.map(t => { const p = ycPts(cur, t), v = valueOn(p, d), at = p.length && p[0][0] <= d ? p.filter(x => x[0] <= d).at(-1)[0] : null;
+    return [t, v != null && tms(d) - tms(at) <= (c.freq === "monthly" ? 40 : 10) * 864e5 ? v : null]; });
+  const back = n => new Date(tms(last) - n * 864e5).toISOString().slice(0, 10);
+  const lines = [["Latest (" + last.slice(5) + ")", last, "var(--s1)"], ["1 month ago", back(30), "var(--s2)"], ["1 year ago", back(365), "var(--s3)"]];
+  if (YC.cmp) lines.push([YC.cmp, YC.cmp, "#e8b84a"]);
+  const ser = lines.map(([name, d, color]) => ({ name, color, pts: curveOn(d) })).filter(s => s.pts.some(p => p[1] != null));
+  const after = [];
+  if (ser.length && tenors.length > 1) {
+    after.push(() => lineChart(box, ser, { xLabels: tenors, dots: true, fmtY: ycFmt, fmtTick: v => fmt(v, 2) + "%" }));
+    ser.forEach(s => { const sp = el("span"); const i = el("i"); i.style.background = s.color; sp.append(i, document.createTextNode(s.name)); leg.append(sp); });
+    if (live.length < 2) sec.append(el("p", "note", "Only the " + (live[0] || "10Y") + " is still published, so today's curve is a single point. Pick an earlier date to see the full curve."));
+  } else box.replaceWith(el("div", "empty", "Only a single maturity (" + (tenors[0] || "none") + ") is available for " + c.name + ", so there is no curve to draw. Its history is below."));
+  // table
+  const sec2 = ycPanel("Yields by maturity", "ycTable", "click rows to chart them");
+  const t = el("table", "yc-tbl"); t.append(headRow(["", "Latest", "1D", "1W", "1M", "3M", "1Y", "1Y chart", ""]));
+  const sel = (YC.hist[cur] || ["2Y", "10Y"]).filter(x => tenors.includes(x));
+  if (!sel.length && tenors.length) sel.push(tenors.includes("10Y") ? "10Y" : tenors[0]);
+  tenors.forEach(tn => {
+    const p = ycPts(cur, tn); if (!p.length) return;
+    const on = sel.includes(tn), lv = ycLive(cur, tn);
+    const r = el("tr", "row" + (on ? " sel" : "")); r.tabIndex = 0; r.setAttribute("aria-pressed", on);
+    const c0 = el("td"); c0.append(el("div", "nm", tn), el("span", "sym", p.at(-1)[0] + (lv ? "" : " · no longer published")));
+    r.append(c0, el("td", "num lt", ycFmt(p.at(-1)[1])));
+    (c.freq === "monthly" ? [null, null, 31, 92, 365] : [1, 7, 30, 91, 365]).forEach(days => {
+      const td = el("td"); const d = days == null ? null : days === 1 ? (p.length > 1 ? (p.at(-1)[1] - p.at(-2)[1]) * 100 : null) : ycChg(p, days);
+      td.append(d == null ? "—" : chgNode(d, bp(d))); r.append(td);
+    });
+    const cs = el("td"); cs.append(spark(p.filter(x => x[0] >= valueAt(p, 365)?.[0]))); r.append(cs);
+    const ca = el("td", "act"); ca.append(ycOvButton("yld:" + cur + "." + tn, cur + " " + tn + " yield")); r.append(ca);
+    const toggle = () => {
+      const s = sel.slice(); const i = s.indexOf(tn);
+      if (i >= 0) { if (s.length > 1) s.splice(i, 1); } else { s.push(tn); if (s.length > YC_MAX_HIST) s.shift(); }
+      YC.hist[cur] = s; ycSave(); drawYields();
+    };
+    r.onclick = toggle; r.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggle(); } };
+    t.append(r);
+  });
+  sec2.append(t); grid.append(sec2);
+  // history
+  const sec3 = ycPanel("Yields over time", "ycHist");
+  const bar3 = el("div", "bar yc-bar"); bar3.append(el("span", "faint", "Up to " + YC_MAX_HIST + " maturities: click rows in the table")); ycRanges(bar3, drawYields); sec3.append(bar3);
+  const box3 = ycChartBox(260, "Yields over time chart"); sec3.append(box3);
+  const leg3 = el("div", "legend"); sec3.append(leg3);
+  grid.append(sec3);
+  const hl = sel.map((tn, i) => ({ name: tn, pts: ycPts(cur, tn), color: OV_COLORS[i * 2 % OV_COLORS.length], monthly: c.freq === "monthly" }));
+  const end = c.dates.at(-1), cut = new Date(tms(end) - YC_RANGES[YC.range] * 864e5).toISOString().slice(0, 10);
+  const al = ycAlign(hl, cut).filter(s => s.pts.some(p => p[1] != null));
+  if (al.length && al[0].pts.length > 1) {
+    after.push(() => lineChart(box3, al, { xLabels: "date", fmtY: ycFmt, fmtTick: v => fmt(v, 2) + "%" }));
+    al.forEach(s => { const sp = el("span"); const i = el("i"); i.style.background = s.color; sp.append(i, document.createTextNode(cur + " " + s.name)); leg3.append(sp); });
+  } else box3.append(el("div", "empty", "No data in this range."));
+  // spreads and shape
+  const sps = ycSpreads(cur).filter(([a, b]) => ycLive(cur, a) && ycLive(cur, b));
+  if (sps.length) {
+    const sec4 = ycPanel("Curve slope", "ycSlope", "long minus short, bp");
+    const rt = el("table", "yc-tbl"); rt.append(headRow(["", "Now", "1 week", "1 month", "3 months", "1 year", ""]));
+    sps.forEach(([a, b, name]) => {
+      const p = ycSpreadPts(cur, a, b); if (!p.length) return;
+      const r = el("tr"); const c0 = el("td"); c0.append(el("div", "nm", name), el("span", "sym", b + " minus " + a)); r.append(c0, el("td", "num lt", bp(p.at(-1)[1] * 100).replace("+", "")));
+      [7, 30, 91, 365].forEach(days => { const td = el("td"); const d = ycChg(p, days); td.append(d == null ? "—" : chgNode(d, bp(d))); r.append(td); });
+      const ca = el("td", "act"); ca.append(ycOvButton("yld:" + cur + "." + name, cur + " " + name + " slope")); r.append(ca);
+      rt.append(r);
+    });
+    sec4.append(rt);
+    const reg = ycRegime(cur, 30), reg3 = ycRegime(cur, 91);
+    if (reg) {
+      const pr = el("p", "note yc-regime"); pr.append(document.createTextNode("Shape over the last month: "), regimeNode(reg),
+        document.createTextNode(" (2-year " + bp(reg.d2) + ", 10-year " + bp(reg.d10) + "). Last 3 months: "), regimeNode(reg3),
+        document.createTextNode(reg3 ? " (2-year " + bp(reg3.d2) + ", 10-year " + bp(reg3.d10) + ")." : "."));
+      sec4.append(pr);
+    }
+    const box4 = ycChartBox(220, "Curve slope chart"); sec4.append(box4);
+    const leg4 = el("div", "legend"); sec4.append(leg4);
+    grid.append(sec4);
+    const sl = sps.map(([a, b, name], i) => ({ name, pts: ycSpreadPts(cur, a, b).map(p => [p[0], p[1] * 100]), color: OV_COLORS[(i * 2 + 1) % OV_COLORS.length] }));
+    const al4 = ycAlign(sl, cut).filter(s => s.pts.some(p => p[1] != null));
+    if (al4.length && al4[0].pts.length > 1) {
+      after.push(() => lineChart(box4, al4, { xLabels: "date", zero: true, fmtY: v => bp(v).replace("+", ""), fmtTick: v => fmt(v, 0) }));
+      al4.forEach(s => { const sp = el("span"); const i = el("i"); i.style.background = s.color; sp.append(i, document.createTextNode(s.name)); leg4.append(sp); });
+    }
+  }
+  after.forEach(f => f());
+}
+
 // ---------- scanner (worked out by scripts/scanner.py in the refresh job; this only draws it)
 let scanMovesView = "flagged", scanTrendBy = "trend", scanCorrWin = "3m";
 try { scanCorrWin = localStorage.getItem("mt-scan-corr") || "3m"; } catch (e) {}
@@ -1950,7 +2269,7 @@ async function getJSON(name) {
   try { const r = await fetch("data/" + name + "?t=" + Date.now(), { cache: "no-store" }); return r.ok ? await r.json() : null; }
   catch (e) { return null; }
 }
-let fundAt = 0, fundSeen = null;
+let fundAt = 0, fundSeen = null, yieldsAt = 0, yieldsSeen = null;
 async function load() {
   const names = ["prices", "price_history", "fred", "cot", "boe", "calendar", "ff", "status", "policy", "research", "scanner"];
   const got = await Promise.all(names.map(n => getJSON(n + ".json")));
@@ -1963,6 +2282,11 @@ async function load() {
     const f = await getJSON("fundamentals.json");
     if (f) { next.fund = f; fundAt = Date.now(); fundSeen = fundStamp; } else next.fund = D.fund;
   } else next.fund = D.fund;
+  const yst = next.status && next.status.sources && next.status.sources.yields, yStamp = yst && yst.changed;
+  if (!D.yields || Date.now() - yieldsAt > 30 * 60000 || yStamp !== yieldsSeen) {
+    const y = await getJSON("yields.json");
+    if (y) { next.yields = y; yieldsAt = Date.now(); yieldsSeen = yStamp; } else next.yields = D.yields;
+  } else next.yields = D.yields;
   D = next;
   buildCrosses();
   renderAll();
