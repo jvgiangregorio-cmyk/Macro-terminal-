@@ -90,7 +90,7 @@ SCHEDULE = {
     "forexfactory": 30,   # Forex Factory asks people not to poll it often
     "policy": 30,         # Fed odds (Kalshi) and the BoE's SONIA curve (daily)
     "fundamentals": 360,  # official economic statistics (scripts/fundamentals.py), ~55 requests
-    "yields": 180,        # government bond yield curves for the 8 currencies (scripts/yields.py), ~30 requests
+    "yields": 60,         # government bond yield curves for the 8 currencies (scripts/yields.py), ~30 requests
 }
 US_SESSION_UTC = (13 * 60 + 30, 21 * 60 + 15)   # minutes after midnight UTC (covers summer and winter time)
 TD_BATCH = 8          # free plan: 8 calls per minute
@@ -423,6 +423,35 @@ def history_is_stale():
 # ---------------------------------------------------------------- FRED
 
 
+# FRED gets Treasury yields a business day after the Treasury publishes them, so the
+# newest days are taken from the Treasury's own daily curve (see scripts/yields.py).
+TREASURY_FOR_FRED = {"DGS3MO": "3M", "DGS2": "2Y", "DGS5": "5Y", "DGS10": "10Y", "DGS30": "30Y"}
+
+
+def add_treasury_days(series):
+    try:
+        import yields
+        tr = yields.treasury_recent()
+    except Exception as e:  # noqa: BLE001
+        print(f"  Treasury daily curve failed: {e}")
+        return
+    added = 0
+    for sid, tenor in TREASURY_FOR_FRED.items():
+        s = series.get(sid)
+        if not s or not s["obs"]:
+            continue
+        last = s["obs"][-1][0]
+        new = sorted((d, v) for d, v in tr.get(tenor, {}).items() if d > last)
+        s["obs"].extend([d, v] for d, v in new)
+        added += len(new)
+    # keep the 10y-2y spread in step with the two yields
+    t2, t10, sp = series.get("DGS2"), series.get("DGS10"), series.get("T10Y2Y")
+    if t2 and t10 and sp and sp["obs"]:
+        two = dict(map(tuple, t2["obs"]))
+        sp["obs"].extend([d, round(v - two[d], 4)] for d, v in t10["obs"] if d > sp["obs"][-1][0] and d in two)
+    print(f"  {added} newer Treasury readings added")
+
+
 def fetch_fred(key):
     print("FRED")
     today = now_utc().date()
@@ -444,6 +473,7 @@ def fetch_fred(key):
             if sid in old:
                 series[sid] = old[sid]
         time.sleep(0.6)  # FRED allows 120 requests a minute; stay well below
+    add_treasury_days(series)
     if series:
         return save("fred.json", {"updated": iso(now_utc()), "errors": errors, "series": series})
     raise RuntimeError("; ".join(errors[:3]) or "no data")
