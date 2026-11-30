@@ -198,12 +198,25 @@ for _i in INDICATORS:
 
 # ---------------------------------------------------------------- fetching
 
+_DEAD_HOSTS = set()   # websites that timed out during this run
+
+
 def _get(url, timeout=90, data=None, headers=None):
+    # Once a website has timed out, don't wait on it again this run: the other
+    # indicators still update, and that website gets another try next run.
+    host = urllib.parse.urlsplit(url).hostname
+    if host in _DEAD_HOSTS:
+        raise TimeoutError(f"{host} timed out earlier in this run; skipped")
     h = {"User-Agent": BROWSER_UA, "Accept": "*/*"}
     h.update(headers or {})
     req = urllib.request.Request(url, headers=h, data=data)
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        return r.read()
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return r.read()
+    except (TimeoutError, OSError) as e:
+        if isinstance(e, TimeoutError) or "timed out" in str(e):
+            _DEAD_HOSTS.add(host)
+        raise
 
 
 def _num(x):
