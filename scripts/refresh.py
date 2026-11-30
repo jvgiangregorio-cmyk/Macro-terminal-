@@ -28,12 +28,13 @@ below) so nobody's limits are hit, and docs/data/status.json records when each
 source was last checked and last had new data (the page shows both).
 
 Twelve Data's free plan allows 800 calls a day and 8 a minute, where each
-symbol counts as one call. Currencies, gold and bitcoin (10 symbols) refresh
-every 20 minutes on weekdays 06:00-21:59 UTC (~480 calls); the US-listed ETFs
+symbol counts as one call. Currencies, gold and bitcoin (11 symbols) refresh
+every 20 minutes on weekdays 06:00-21:59 UTC (~530 calls); the US-listed ETFs
 (8 symbols) every 20 minutes while US markets are open (~190 calls); plus one
-daily history download (18 calls). Total ~690, leaving room for a manual run.
+daily history download (19 calls). Total ~740, leaving room for a manual run.
 The page works out all 28 crosses between the eight major currencies from the
-dollar pairs, so the crosses cost no extra calls.
+dollar pairs, and this script works out the dollar index (DXY) from six of them,
+so neither costs extra calls.
 
 Run locally:  TWELVEDATA_API_KEY=... FRED_API_KEY=... python scripts/refresh.py
 Options:      --all   fetch everything now, ignoring the schedule rules
@@ -73,14 +74,26 @@ TD_SYMBOLS = [
     ("NZD/USD", "New Zealand dollar", "FX"),
     ("USD/CAD", "Canadian dollar", "FX"),
     ("USD/CHF", "Swiss franc", "FX"),
+    ("USD/SEK", "Swedish krona", "FX"),           # only here because the dollar index (DXY) needs it
     ("XAU/USD", "Gold", "Commodities"),
     ("SLV", "Silver (SLV ETF)", "Commodities"),   # XAG/USD is not on the free plan
     ("USO", "Oil (USO ETF)", "Commodities"),      # WTI/USD is not on the free plan
     ("BTC/USD", "Bitcoin", "Commodities"),
 ]
+# The US Dollar Index (DXY) is ICE's index of the dollar against six currencies. ICE publishes the
+# formula, so it is worked out here from the six dollar pairs above (no extra calls). It tracks
+# ICE's own figure to within a few hundredths; small gaps come from the moment each pair is priced.
+DXY_CONST = 50.14348112
+DXY_WEIGHTS = {            # pair: exponent (negative where the dollar is the second currency)
+    "EUR/USD": -0.576, "USD/JPY": 0.136, "GBP/USD": -0.119,
+    "USD/CAD": 0.091, "USD/SEK": 0.042, "USD/CHF": 0.036,
+}
+# Series worked out from the downloaded ones: (symbol, display name, group)
+DERIVED = [("DXY", "US Dollar Index (DXY)", "FX")]
+
 # Minutes between checks for each source (the job itself runs every 10 minutes).
 SCHEDULE = {
-    "prices_fx": 20,      # Twelve Data, 10 symbols, weekdays 06-22 UTC
+    "prices_fx": 20,      # Twelve Data, 11 symbols, weekdays 06-22 UTC
     "prices_us": 20,      # Twelve Data, 8 symbols, US market hours only
     "fred": 30,           # FRED data is daily or slower
     "boe": 30,
@@ -376,7 +389,59 @@ def fetch_prices(key, syms):
         })
     if not any(raw.get(s) for s in syms):
         raise RuntimeError("; ".join(errors) or "no prices returned")
+    dxy = dxy_quote(quotes, old.get("DXY"))
+    first_fx = next((i for i, q in enumerate(quotes) if q.get("group") == "FX"), len(quotes))
+    quotes.insert(first_fx, dxy)
     return save("prices.json", {"updated": iso(now_utc()), "errors": errors, "quotes": quotes})
+
+
+def dxy_from(rates):
+    """ICE's formula. rates: {pair: price}. None unless all six pairs are there."""
+    if any(not rates.get(p) for p in DXY_WEIGHTS):
+        return None
+    v = DXY_CONST
+    for pair, w in DXY_WEIGHTS.items():
+        v *= rates[pair] ** w
+    return round(v, 4)
+
+
+def last_close(sym):
+    pts = (load("price_history.json") or {}).get("series", {}).get(sym) or []
+    return pts[-1][1] if pts else None
+
+
+def dxy_quote(quotes, old):
+    sym, name, group = DERIVED[0]
+    by = {q["symbol"]: q for q in quotes}
+    now = {p: (by.get(p) or {}).get("price") for p in DXY_WEIGHTS}
+    prev = {p: (by.get(p) or {}).get("prev_close") for p in DXY_WEIGHTS}
+    # The krona is only 4% of the index: if its quote is missing, use its latest daily close.
+    for d in (now, prev):
+        if not d["USD/SEK"]:
+            d["USD/SEK"] = last_close("USD/SEK")
+    q = {"symbol": sym, "name": name, "group": group, "computed": True,
+         "price": dxy_from(now), "prev_close": dxy_from(prev)}
+    if q["price"] is None:
+        missing = [p for p, v in now.items() if not v]
+        return dict(old or {}, symbol=sym, name=name, group=group, computed=True,
+                    error="waiting for " + ", ".join(missing))
+    if q["prev_close"]:
+        q["change"] = round(q["price"] - q["prev_close"], 4)
+        q["pct"] = round((q["price"] / q["prev_close"] - 1) * 100, 4)
+    q["as_of"] = max((by[p].get("as_of") or "" for p in DXY_WEIGHTS if p in by), default=None) or None
+    q["market_open"] = (by.get("EUR/USD") or {}).get("market_open")
+    bad = [p for p in DXY_WEIGHTS if (by.get(p) or {}).get("error")]
+    if bad:
+        q["error"] = "latest refresh failed for " + ", ".join(bad)
+    return q
+
+
+def dxy_history(series):
+    """Daily DXY closes on the days all six pairs have a close."""
+    maps = {p: dict(map(tuple, series.get(p) or [])) for p in DXY_WEIGHTS}
+    days = sorted(set.intersection(*(set(m) for m in maps.values())))
+    pts = [[d, dxy_from({p: maps[p][d] for p in DXY_WEIGHTS})] for d in days]
+    return [p for p in pts if p[1] is not None][-HISTORY_DAYS:]
 
 
 ALWAYS_OPEN = {"BTC/USD"}   # trades every day, so weekend bars are real
@@ -405,6 +470,11 @@ def fetch_price_history(key):
             series[sym] = old[sym]
     if not series:
         raise RuntimeError("; ".join(errors) or "no history returned")
+    dxy = dxy_history(series)
+    if dxy:
+        series["DXY"] = dxy
+    elif "DXY" in old:
+        series["DXY"] = old["DXY"]
     return save("price_history.json", {"updated": iso(now_utc()), "errors": errors, "series": series})
 
 

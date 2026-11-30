@@ -483,7 +483,7 @@ table.corr td.dg{background:var(--grid)}
   </div>
 
   <footer>
-    Prices: Twelve Data (currencies, gold and bitcoin every 20 minutes on weekdays; ETFs every 20 minutes in US market hours; the 21 currency crosses are worked out from the dollar pairs). Rates, spreads and economic data: FRED, Federal Reserve Bank of St. Louis (usually one business day behind). Futures positioning: CFTC Commitments of Traders, futures-only Legacy (large speculators), Traders in Financial Futures (leveraged funds, asset managers) and Disaggregated (managed money) reports (positions as of Tuesday, released Friday). UK rates and sterling: Bank of England. Earnings dates: Finnhub. Research: publishers' RSS feeds, checked hourly (headlines and links only; the reports stay on the publishers' sites). Fundamentals: FRED, ONS, ECB, Statistics Bureau of Japan, SNB, Statistics Canada, RBA, OECD and BIS (checked every 6 hours). Government bond yields: FRED, Bank of England, Bundesbank, Japan's Ministry of Finance, SNB, Bank of Canada, RBA and the OECD (checked hourly; US yields come from the Treasury the same evening, most others are one or two days behind).
+    Prices: Twelve Data (currencies, gold and bitcoin every 20 minutes on weekdays; ETFs every 20 minutes in US market hours; the 21 currency crosses are worked out from the dollar pairs, and the US Dollar Index (DXY) from six of them with ICE's published formula). Rates, spreads and economic data: FRED, Federal Reserve Bank of St. Louis (usually one business day behind). Futures positioning: CFTC Commitments of Traders, futures-only Legacy (large speculators), Traders in Financial Futures (leveraged funds, asset managers) and Disaggregated (managed money) reports (positions as of Tuesday, released Friday). UK rates and sterling: Bank of England. Earnings dates: Finnhub. Research: publishers' RSS feeds, checked hourly (headlines and links only; the reports stay on the publishers' sites). Fundamentals: FRED, ONS, ECB, Statistics Bureau of Japan, SNB, Statistics Canada, RBA, OECD and BIS (checked every 6 hours). Government bond yields: FRED, Bank of England, Bundesbank, Japan's Ministry of Finance, SNB, Bank of Canada, RBA and the OECD (checked hourly; US yields come from the Treasury the same evening, most others are one or two days behind).
     The data refreshes on GitHub every 10 minutes (each source on its own timer, shown under each panel in UK time) and this page re-reads it every 2 minutes. Economic calendar: Forex Factory. Not investment advice.
   </footer>
 </div>
@@ -596,6 +596,7 @@ const HELP_SYM = {
   IWM: "Tracks the Russell 2000, small US companies. They are more sensitive to US growth and interest rates.",
   EFA: "Tracks big companies in developed markets outside the US and Canada, such as Europe, Japan and Australia.",
   EEM: "Tracks big companies in emerging markets, such as China, India, Taiwan and Brazil.",
+  DXY: "The US Dollar Index (DXY): the dollar against six major currencies, weighted euro 57.6%, yen 13.6%, pound 11.9%, Canadian dollar 9.1%, Swedish krona 4.2% and Swiss franc 3.6%. Rising means a stronger dollar. This is the figure most news and charts quote. It is owned by ICE, whose live feed is paid, so it is worked out here from the six dollar pairs with ICE's published formula (no extra data calls); it matches ICE's number to within a few hundredths. It updates when the currencies do, every 20 minutes on weekdays.",
   "USD/CNY": "How many Chinese yuan one US dollar buys. China's central bank keeps this rate within a set band, so it moves less than other currencies.",
   "XAU/USD": "The price of one ounce of gold in US dollars. Gold often rises when people are nervous or when real interest rates fall.",
   SLV: "An ETF that holds physical silver, so it moves with the silver price.",
@@ -704,7 +705,7 @@ const HELP_FUND_ID = {
   "JPY.core_cpi": "Japan's 'core' inflation, which excludes only fresh food. It is the figure most quoted in Japan.",
 };
 const CCY_PROSE = { EUR: ["euro", "euros"], GBP: ["British pound", "British pounds"], AUD: ["Australian dollar", "Australian dollars"], NZD: ["New Zealand dollar", "New Zealand dollars"],
-  USD: ["US dollar", "US dollars"], CAD: ["Canadian dollar", "Canadian dollars"], CHF: ["Swiss franc", "Swiss francs"], JPY: ["Japanese yen", "Japanese yen"] };
+  USD: ["US dollar", "US dollars"], SEK: ["Swedish krona", "Swedish kronor"], CAD: ["Canadian dollar", "Canadian dollars"], CHF: ["Swiss franc", "Swiss francs"], JPY: ["Japanese yen", "Japanese yen"] };
 function fxHelp(sym, derived) {
   const [b, c] = sym.split("/"); if (!CCY_PROSE[b] || !CCY_PROSE[c]) return null;
   return "How many " + CCY_PROSE[c][1] + " one " + CCY_PROSE[b][0] + " buys. Rising means the " + CCY_PROSE[b][0] + " is getting stronger against the " + CCY_PROSE[c][0] + "." +
@@ -1473,7 +1474,7 @@ function ovCatalogue() {
   const cat = {};
   allQuotes().forEach(q => {
     cat["td:" + q.symbol] = { name: q.name, short: q.symbol, group: q.derived ? "FX crosses (worked out from dollar pairs)" : "Prices", pts: () => tdPoints(q.symbol),
-      fmt: v => fmt(v, priceDigits(q.symbol, v)), freq: "live", src: q.symbol.includes("/") ? "prices_fx" : "prices_us" };
+      fmt: v => fmt(v, priceDigits(q.symbol, v)), freq: "live", src: q.symbol.includes("/") || q.group === "FX" ? "prices_fx" : "prices_us" };
   });
   [["fred", D.fred], ["boe", D.boe]].forEach(([k, src]) => Object.entries(src && src.series || {}).forEach(([id, s]) => {
     const full = Object.assign({ id }, s);
