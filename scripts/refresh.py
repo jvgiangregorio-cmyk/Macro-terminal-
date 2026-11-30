@@ -46,6 +46,7 @@ import json
 import os
 import re
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -266,6 +267,7 @@ def save(name, payload):
 # ---------------------------------------------------------------- run status
 
 STATUS = {}
+RUN_T = None
 
 
 def due(source, force=False):
@@ -279,23 +281,57 @@ def due(source, force=False):
     return age >= dt.timedelta(minutes=SCHEDULE[source] - 3)
 
 
+# A website that stops answering must not hold up everything else. Each source gets at most
+# this many minutes (3 if not listed), and the whole run stops starting new sources after
+# RUN_MINUTES, so it always finishes well inside GitHub's 25-minute limit and publishes.
+TIME_LIMIT = {"prices_fx": 4, "prices_us": 4, "price_history": 6, "fundamentals": 7, "yields": 5}
+RUN_MINUTES = 17
+RUN_START = time.monotonic()
+
+
+def write_status():
+    DATA.mkdir(parents=True, exist_ok=True)
+    (DATA / "status.json").write_text(json.dumps({"run": iso(RUN_T), "sources": STATUS}, separators=(",", ":")))
+
+
 def run_source(source, fn, *args):
     """Run one fetch, record when it was checked and whether it brought new data."""
+    left = RUN_MINUTES * 60 - (time.monotonic() - RUN_START)
+    if left < 60:
+        print(f"{source}: skipped, this run is out of time (it will be tried next run)", flush=True)
+        return
+    limit = min(TIME_LIMIT.get(source, 3) * 60, left)
     st = STATUS.setdefault(source, {})
     st["checked"] = iso(now_utc())
-    try:
-        changed = fn(*args)
-        st["ok"] = True
-        st.pop("error", None)
-        if changed:
-            st["changed"] = st["checked"]
-    except Exception as e:  # noqa: BLE001
-        msg = str(e)[:200]
+    result = {}
+
+    def work():
+        try:
+            result["changed"] = fn(*args)
+        except Exception as e:  # noqa: BLE001
+            result["error"] = e
+
+    t0 = time.monotonic()
+    th = threading.Thread(target=work, daemon=True)
+    th.start()
+    th.join(limit)
+    took = time.monotonic() - t0
+    if th.is_alive():
+        result["error"] = RuntimeError(f"no answer within {limit / 60:.0f} minutes; skipped this time")
+    if "error" in result:
+        msg = str(result["error"])[:200]
         for k in (os.environ.get(v, "") for v in ("TWELVEDATA_API_KEY", "FRED_API_KEY", "FINNHUB_API_KEY")):
             msg = hide_key(msg, k)
-        print(f"  {source} failed: {msg}")
+        print(f"  {source} failed after {took:.0f}s: {msg}", flush=True)
         st["ok"] = False
         st["error"] = msg
+    else:
+        print(f"  {source}: done in {took:.0f}s", flush=True)
+        st["ok"] = True
+        st.pop("error", None)
+        if result.get("changed"):
+            st["changed"] = st["checked"]
+    write_status()   # after every source, so a cut-short run still remembers what it did
 
 
 def num(x):
@@ -1187,9 +1223,10 @@ def fetch_yields(fred_key):
 
 
 def main():
-    global STATUS
+    global STATUS, RUN_T
+    sys.stdout.reconfigure(line_buffering=True)   # show progress live in the Actions log
     force = "--all" in sys.argv
-    t = now_utc()
+    t = RUN_T = now_utc()
     STATUS = (load("status.json") or {}).get("sources", {})
     td_key = os.environ.get("TWELVEDATA_API_KEY", "").strip()
     fred_key = os.environ.get("FRED_API_KEY", "").strip()
@@ -1256,8 +1293,7 @@ def main():
         STATUS.pop(gone, None)
         (DATA / f"{gone}.json").unlink(missing_ok=True)
 
-    DATA.mkdir(parents=True, exist_ok=True)
-    (DATA / "status.json").write_text(json.dumps({"run": iso(t), "sources": STATUS}, separators=(",", ":")))
+    write_status()
     print("status.json: saved")
 
 

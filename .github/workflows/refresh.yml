@@ -58,7 +58,7 @@ jobs:
           TWELVEDATA_API_KEY: ${{ secrets.TWELVEDATA_API_KEY }}
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
-        run: python scripts/refresh.py ${{ github.event_name == 'workflow_dispatch' && inputs.mode != 'chain' && '--all' || '' }}
+        run: python -u scripts/refresh.py ${{ github.event_name == 'workflow_dispatch' && inputs.mode != 'chain' && '--all' || '' }}
 
       - name: Keep data for next run
         if: always()
