@@ -108,7 +108,8 @@ def universe():
     hist = (load("price_history.json") or {}).get("series", {})
     quotes = {q["symbol"]: q for q in (load("prices.json") or {}).get("quotes", [])}
     try:
-        from refresh import TD_SYMBOLS
+        from refresh import TD_SYMBOLS, DERIVED
+        TD_SYMBOLS = TD_SYMBOLS + DERIVED
     except ImportError:
         TD_SYMBOLS = [(s, q.get("name", s), q.get("group", "")) for s, q in quotes.items()]
     for sym, name, group in TD_SYMBOLS:
